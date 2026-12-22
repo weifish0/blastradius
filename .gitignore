@@ -8,3 +8,5 @@ node_modules/
 blastradius-forge/static/app/dist/
 blastradius-forge/coverage/
 blastradius-forge/.forge/
+video/
+video-assets/

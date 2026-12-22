@@ -74,9 +74,10 @@ export class SqlStore implements Store {
 
   async history(issueKey: string, limit = 30): Promise<AssessmentHistoryPoint[]> {
     await this.init();
+    const lim = Math.trunc(Math.min(200, Math.max(1, limit)));
     const rows = await this.db.query<Row>(
-      `SELECT issue_key, score, verdict, blockers, assessed_at, trigger_source FROM assessment_history WHERE issue_key = ? ORDER BY assessed_at DESC LIMIT ?`,
-      [issueKey, Math.min(200, Math.max(1, limit))],
+      `SELECT issue_key, score, verdict, blockers, assessed_at, trigger_source FROM assessment_history WHERE issue_key = ? ORDER BY assessed_at DESC LIMIT ${lim}`,
+      [issueKey],
     );
     return rows
       .map((r) => ({ issueKey: String(r.issue_key), score: num(r.score), verdict: r.verdict as Verdict, blockers: num(r.blockers), assessedAt: num(r.assessed_at), trigger: r.trigger_source }))
@@ -85,10 +86,11 @@ export class SqlStore implements Store {
 
   async projectRows(projectKey: string, limit = 100): Promise<AssessmentRow[]> {
     await this.init();
+    const lim = Math.trunc(Math.min(500, Math.max(1, limit)));
     const rows = await this.db.query<Row>(
       `SELECT issue_key, project_key, summary, score, verdict, blockers, evidence_count, fix_versions, pillar_scores, assessed_at, trigger_source, stale, is_demo
-       FROM issue_latest WHERE project_key = ? ORDER BY score ASC, issue_key ASC LIMIT ?`,
-      [projectKey, Math.min(500, Math.max(1, limit))],
+       FROM issue_latest WHERE project_key = ? ORDER BY score ASC, issue_key ASC LIMIT ${lim}`,
+      [projectKey],
     );
     return rows.map((r) => ({
       issueKey: String(r.issue_key),
@@ -289,8 +291,8 @@ export class SqlStore implements Store {
       where.push('status = ?');
       params.push(filter.status);
     }
-    params.push(Math.min(500, Math.max(1, filter.limit ?? 200)));
-    const rows = await this.db.query<Row>(`SELECT * FROM waivers ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC LIMIT ?`, params);
+    const lim = Math.trunc(Math.min(500, Math.max(1, filter.limit ?? 200)));
+    const rows = await this.db.query<Row>(`SELECT * FROM waivers ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC LIMIT ${lim}`, params);
     return rows.map((r) => this.toWaiver(r));
   }
 
@@ -346,10 +348,10 @@ export class SqlStore implements Store {
 
   async listAudit(opts: { limit?: number; issueKey?: string } = {}): Promise<McpAuditEntry[]> {
     await this.init();
-    const limit = Math.min(500, Math.max(1, opts.limit ?? 100));
+    const lim = Math.trunc(Math.min(500, Math.max(1, opts.limit ?? 100)));
     const rows = opts.issueKey
-      ? await this.db.query<Row>(`SELECT * FROM mcp_audit WHERE issue_key = ? ORDER BY created_at DESC LIMIT ?`, [opts.issueKey, limit])
-      : await this.db.query<Row>(`SELECT * FROM mcp_audit ORDER BY created_at DESC LIMIT ?`, [limit]);
+      ? await this.db.query<Row>(`SELECT * FROM mcp_audit WHERE issue_key = ? ORDER BY created_at DESC LIMIT ${lim}`, [opts.issueKey])
+      : await this.db.query<Row>(`SELECT * FROM mcp_audit ORDER BY created_at DESC LIMIT ${lim}`);
     return rows.map((r) => this.toAudit(r));
   }
 

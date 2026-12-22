@@ -51,6 +51,7 @@ function checkStatement({ sql, params }: Call) {
   expect(placeholders, sql).toBe(params.length);
   expect(sql.trim().replace(/;\s*$/, ''), 'single statement').not.toContain(';');
   expect(sql, 'no inline string literals (values must be bound)').not.toMatch(/=\s*'[^']*'/);
+  expect(sql, 'Forge SQL / TiDB rejects bound LIMIT ? parameters').not.toMatch(/\bLIMIT\s+\?/i);
   for (const p of params) expect(['string', 'number', 'boolean'].includes(typeof p) || p === null, `param type ${typeof p} in ${sql}`).toBe(true);
   const tables = [...sql.replace(/ON DUPLICATE KEY UPDATE/gi, '').matchAll(/\b(?:FROM|INTO|UPDATE|JOIN)\s+(\w+)/gi)].map((m) => m[1]!);
   for (const t of tables) expect(schema.has(t), `unknown table ${t}`).toBe(true);
