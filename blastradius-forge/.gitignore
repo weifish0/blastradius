@@ -1,0 +1,10 @@
+node_modules/
+static/app/node_modules/
+# Built by `npm run build:ui`; required by manifest resources (static/app/dist) before `forge deploy`.
+static/app/dist/
+coverage/
+.forge/
+*.log
+.DS_Store
+.env
+.env.*

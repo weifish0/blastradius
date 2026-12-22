@@ -1,0 +1,10 @@
+.DS_Store
+COMPETITION.md
+.env
+.env.*
+*.log
+node_modules/
+**/node_modules/
+blastradius-forge/static/app/dist/
+blastradius-forge/coverage/
+blastradius-forge/.forge/

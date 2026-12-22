@@ -1,0 +1,50 @@
+{
+  "name": "blastradius-forge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BlastRadius — context-aware deployment & change confidence engine for humans and AI coding agents (Atlassian Forge).",
+  "license": "MIT",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && npm --prefix static/app run typecheck",
+    "lint": "eslint .",
+    "lint:manifest": "node scripts/validate-manifest.mjs && tsx scripts/sync-manifest-actions.ts --check",
+    "lint:forge": "forge lint",
+    "sync:actions": "tsx scripts/sync-manifest-actions.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "build:ui": "npm --prefix static/app run build",
+    "check:bundle": "node scripts/check-forge-bundle.mjs",
+    "preview": "npm --prefix static/app run dev",
+    "simulate:mcp": "tsx scripts/simulate-mcp-agent.ts",
+    "ui:install": "npm --prefix static/app ci",
+    "verify": "npm run typecheck && npm run lint && npm run lint:manifest && npm test && npm run build:ui && npm run check:bundle && npm run simulate:mcp -- --json > /dev/null && echo \"\\n✔ BlastRadius verify: all checks passed\"",
+    "predeploy": "npm run verify",
+    "deploy": "forge deploy --non-interactive -e development"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.1",
+    "@forge/events": "^3.0.13",
+    "@forge/kvs": "^2.1.5",
+    "@forge/resolver": "^2.0.2",
+    "@forge/sql": "^4.0.13",
+    "@forge/teamwork-graph": "^5.5.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@forge/cli": "^16.2.0",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  }
+}

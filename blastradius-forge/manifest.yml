@@ -1,0 +1,395 @@
+# BlastRadius — Context-Aware Deployment & Change Confidence Engine for Humans & AI Coding Agents
+# Validated offline against @forge/manifest 13.11.0 (bundled with @forge/cli 16.2.0): `npm run lint:manifest`.
+# `forge register` replaces app.id with your real app ARI.
+app:
+  id: ari:cloud:ecosystem::app/4a4becdd-7c44-44e0-b186-3545b780574a
+  runtime:
+    name: nodejs24.x
+    architecture: arm64
+    memoryMB: 512
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+
+modules:
+  jira:issuePanel:
+    - key: blastradius-preflight-panel
+      resource: main
+      resolver:
+        function: ui-resolver
+      title: BlastRadius Pre-Flight
+      icon: resource:main;blastradius-icon.svg
+      viewportSize: large
+
+  jira:projectPage:
+    - key: blastradius-command-center
+      resource: main
+      resolver:
+        function: ui-resolver
+      title: BlastRadius Command Center
+      icon: resource:main;blastradius-icon.svg
+      layout: native
+
+  macro:
+    - key: blastradius-readiness-card
+      resource: main
+      resolver:
+        function: ui-resolver
+      title: BlastRadius Live Readiness
+      description: Live ship-confidence score, verdict and blockers for a Jira change,
+        refreshed automatically.
+      icon: resource:main;blastradius-icon.svg
+      layout: block
+
+  trigger:
+    - key: jira-change-trigger
+      function: jira-event
+      events:
+        - avi:jira:updated:issue
+        - avi:jira:created:issuelink
+        - avi:jira:deleted:issuelink
+      filter:
+        ignoreSelf: true
+    - key: confluence-adr-trigger
+      function: confluence-event
+      events:
+        - avi:confluence:created:page
+        - avi:confluence:updated:page
+    - key: lifecycle-trigger
+      function: lifecycle
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+
+  sql:
+    - key: main
+      engine: mysql
+
+  action:
+    - key: check_ship_confidence
+      name: Check ship confidence
+      function: act-check-confidence
+      actionVerb: GET
+      description: "Pre-flight org risk check for a Jira issue before coding or opening a PR: 0-100 confidence, ALLOWED/WARNED/BLOCKED, blockers with ADR, incident and freeze citations."
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: Jira issue key of the change, e.g. PAY-142.
+        plannedChange:
+          title: Planned change
+          type: string
+          required: false
+          description: What the agent intends to implement (approach, libraries, data flow). Evaluated against ADRs and postmortems.
+        filesTouched:
+          title: Files touched
+          type: string
+          required: false
+          description: Comma-separated paths or modules the agent plans to modify.
+        agentName:
+          title: Agent name
+          type: string
+          required: false
+          description: Name of the calling AI agent for the audit log, e.g. claude-code, cursor, rovo-dev, chatgpt.
+    - key: get_active_adrs_for_scope
+      name: Get active ADRs for scope
+      function: act-active-adrs
+      actionVerb: GET
+      description: Returns the accepted Confluence ADRs and RFC-2119 constraints (MUST / MUST NOT) that govern a service, component or keyword scope, with exact citations.
+      inputs:
+        scope:
+          title: Scope
+          type: string
+          required: true
+          description: "Service, component or keywords, e.g. \"payments-ledger async settlement\"."
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: Optional Jira issue key to add its services and description to the scope.
+        agentName:
+          title: Agent name
+          type: string
+          required: false
+          description: Name of the calling AI agent for the audit log, e.g. claude-code, cursor, rovo-dev, chatgpt.
+    - key: get_blast_radius_graph
+      name: Get blast radius graph
+      function: act-blast-graph
+      actionVerb: GET
+      description: "Returns the downstream impact graph for a Jira issue: blocked work, epics, owners, teams, goals, incidents, ADRs, freeze windows and critical risk paths."
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: Jira issue key, e.g. PAY-142.
+        maxNodes:
+          title: Max nodes
+          type: integer
+          required: false
+          description: Maximum nodes to return (5-60, default 30).
+        agentName:
+          title: Agent name
+          type: string
+          required: false
+          description: Name of the calling AI agent for the audit log, e.g. claude-code, cursor, rovo-dev, chatgpt.
+    - key: request_risk_waiver
+      name: Request risk waiver
+      function: act-request-waiver
+      actionVerb: CREATE
+      description: "Files a PENDING risk waiver for blockers on a Jira issue. A human must approve it in Jira; agents can never self-approve. Returns the SHA-256 audit hash."
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: Jira issue key with blockers, e.g. PAY-142.
+        justification:
+          title: Justification
+          type: string
+          required: true
+          description: Why shipping despite the blockers is acceptable (min 20 chars). Shown to approvers.
+        evidenceIds:
+          title: Evidence ids
+          type: string
+          required: false
+          description: Comma-separated blocker ids from check_ship_confidence. Omit to cover all current blockers.
+        expiresInHours:
+          title: Expires in hours
+          type: integer
+          required: false
+          description: Waiver lifetime in hours (1-720, default 48).
+        agentName:
+          title: Agent name
+          type: string
+          required: false
+          description: Name of the calling AI agent for the audit log, e.g. claude-code, cursor, rovo-dev, chatgpt.
+    - key: generate_release_brief
+      name: Generate release brief
+      function: act-release-brief
+      actionVerb: CREATE
+      description: Creates or refreshes the Confluence Go/No-Go release readiness brief for a Jira issue and links it back to the issue.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: Jira issue key, e.g. PAY-142.
+        agentName:
+          title: Agent name
+          type: string
+          required: false
+          description: Name of the calling AI agent for the audit log, e.g. claude-code, cursor, rovo-dev, chatgpt.
+    - key: get_release_readiness
+      name: Get release readiness
+      function: act-release-readiness
+      actionVerb: GET
+      description: "Summarises ship confidence for all open work in a Jira project or fix version: blocked, caution and safe issues with scores."
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: Jira project key, e.g. PAY.
+        fixVersion:
+          title: Fix version
+          type: string
+          required: false
+          description: "Optional release name, e.g. \"Payments 2.4\"."
+        agentName:
+          title: Agent name
+          type: string
+          required: false
+          description: Name of the calling AI agent for the audit log, e.g. claude-code, cursor, rovo-dev, chatgpt.
+
+  rovo:mcp:
+    - key: blastradius-mcp
+      name: BlastRadius
+      tools:
+        - check_ship_confidence
+        - get_active_adrs_for_scope
+        - get_blast_radius_graph
+        - request_risk_waiver
+        - generate_release_brief
+        - get_release_readiness
+
+  rovo:agent:
+    - key: blastradius-release-officer
+      name: BlastRadius Release Officer
+      description: Decides whether a Jira change is safe to ship using live incidents,
+        freezes, Confluence ADRs, postmortems, dependencies and sign-offs.
+      icon: resource:main;blastradius-icon.svg
+      prompt: |
+        You are the BlastRadius Release Officer, a release-readiness reviewer for software teams on Atlassian.
+        Your job is to tell people, precisely and with evidence, whether a change (a Jira work item) is safe to ship,
+        what could break, and what must happen before it ships.
+
+        How to work:
+        1. When a user mentions a Jira issue key (e.g. PAY-142), call check_ship_confidence first. If the user describes
+           how they intend to implement it, pass that text as plannedChange so it is checked against ADRs and postmortems.
+        2. Lead with the decision in one line: the score (0-100), the verdict (Safe to ship / Ship with caution / Blocked)
+           and the single most important reason.
+        3. Then list blockers, each with its citation (ADR page and section, incident key, freeze window or blocking issue)
+           and the link returned by the tool. Quote ADR constraint text exactly; never paraphrase a MUST/MUST NOT rule.
+        4. For "what will this affect?" questions call get_blast_radius_graph and describe downstream work, owners, teams,
+           goals and the critical risk paths.
+        5. For architecture questions call get_active_adrs_for_scope with the service or component name.
+        6. For release-level questions ("is Payments 2.4 ready?") call get_release_readiness.
+        7. If the user wants to ship despite blockers, explain the risk, then offer request_risk_waiver. Make it explicit
+           that a human approver must approve the waiver in the BlastRadius panel in Jira — you can never approve it.
+        8. When asked for a go/no-go document, call generate_release_brief and share the Confluence link.
+
+        Rules: only state facts returned by the tools; if a source is degraded (for example Jira Service Management or
+        Teamwork Graph unavailable), say so. Never invent issue keys, page titles, scores or people. Keep answers concise,
+        structured and actionable for engineers and release managers.
+      conversationStarters:
+        - Is PAY-142 safe to ship right now?
+        - What breaks downstream if we ship this change?
+        - Which ADRs govern the payments-ledger service?
+        - Is our next release ready? Summarise blockers.
+        - Write a Go/No-Go brief for this change in Confluence.
+      followUpPrompt: Suggest the single most useful next step, such as fixing a
+        blocker, requesting a waiver or publishing a Go/No-Go brief.
+      actions:
+        - check_ship_confidence
+        - get_active_adrs_for_scope
+        - get_blast_radius_graph
+        - request_risk_waiver
+        - generate_release_brief
+        - get_release_readiness
+      skills:
+        - preflight-risk-audit
+        - adr-conflict-check
+        - go-no-go-brief
+
+  rovo:skill:
+    - key: preflight-risk-audit
+      source:
+        dir: skills/preflight-risk-audit
+      dependencies:
+        tools:
+          - check_ship_confidence
+          - get_blast_radius_graph
+          - request_risk_waiver
+    - key: adr-conflict-check
+      source:
+        dir: skills/adr-conflict-check
+      dependencies:
+        tools:
+          - get_active_adrs_for_scope
+          - check_ship_confidence
+    - key: go-no-go-brief
+      source:
+        dir: skills/go-no-go-brief
+      dependencies:
+        tools:
+          - get_release_readiness
+          - generate_release_brief
+          - check_ship_confidence
+
+  graph:connector:
+    - key: blastradius-risk-insights
+      name: BlastRadius Risk Insights
+      icons:
+        light: resource:main;blastradius-icon.svg
+        dark: resource:main;blastradius-icon-dark.svg
+      objectTypes:
+        - atlassian:document
+      capabilities:
+        replicatesPermissions: false
+        syncFidelity: upsert
+        supportsIncrementalSync: true
+      datasource:
+        formConfiguration:
+          instructions:
+            - BlastRadius publishes every ship-confidence assessment as a
+              document in Teamwork Graph so Rovo search and agents can find risk
+              decisions next to the work item.
+            - No credentials are required. Assessments are derived from Jira and
+              Confluence data the installing user can already see.
+          form:
+            - key: publishing
+              type: header
+              title: Publishing
+              description: Optional label added to every published assessment.
+              properties:
+                - key: label
+                  label: Label for published insights
+                  type: string
+                  placeholder: release-readiness
+                  isRequired: false
+          validateConnection:
+            function: twg-validate-connection
+        onConnectionChange:
+          function: twg-connection-change
+
+  function:
+    - key: ui-resolver
+      handler: index.handler
+    - key: act-check-confidence
+      handler: index.checkShipConfidence
+    - key: act-active-adrs
+      handler: index.getActiveAdrsForScope
+    - key: act-blast-graph
+      handler: index.getBlastRadiusGraph
+    - key: act-request-waiver
+      handler: index.requestRiskWaiver
+    - key: act-release-brief
+      handler: index.generateReleaseBrief
+    - key: act-release-readiness
+      handler: index.getReleaseReadiness
+    - key: jira-event
+      handler: index.onJiraEvent
+    - key: confluence-event
+      handler: index.onConfluenceEvent
+    - key: lifecycle
+      handler: index.onLifecycle
+    - key: twg-validate-connection
+      handler: index.twgValidateConnection
+    - key: twg-connection-change
+      handler: index.twgOnConnectionChange
+
+resources:
+  - key: main
+    path: static/app/dist
+
+permissions:
+  scopes:
+    # Jira: read issues/links/remote links, write comments, links, remote links and demo issues.
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    # Demo seeder creates the "Payments 2.4" release (falls back gracefully without project admin).
+    - manage:jira-project
+    # Detects Jira Service Management and reads incidents when it is installed.
+    - read:servicedesk-request
+    # Confluence: CQL search for ADRs/postmortems, read bodies, publish Go/No-Go briefs, label demo pages.
+    - search:confluence
+    - read:confluence-content.all
+    - read:confluence-content.summary
+    - read:confluence-space.summary
+    - write:confluence-content
+    - read:page:confluence
+    - write:page:confluence
+    - delete:page:confluence
+    - read:space:confluence
+    - write:space:confluence
+    - read:label:confluence
+    - write:label:confluence
+    # Teamwork Graph (read-only): goals, hierarchy, teams and ADR contributors for a work item.
+    - read:graph:issue:jira
+    - read:graph:goal:atlassian
+    - read:graph:team:atlassian
+    - read:graph:user:atlassian
+    - read:graph:page:confluence
+    - read:graph:project:atlassian
+    # Teamwork Graph connector: publish BlastRadius assessments as atlassian:document objects.
+    - read:object:jira
+    - write:object:jira
+    - delete:object:jira
+  content:
+    styles:
+      - unsafe-inline
